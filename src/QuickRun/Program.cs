@@ -6,8 +6,13 @@ namespace QuickRun;
 internal static class Program
 {
     [STAThread]
-    private static void Main()
+    private static void Main(string[] args)
     {
+        if (args is ["--terminal", var executable, var arguments])
+        {
+            Environment.ExitCode = Native.Terminal.Run(executable, arguments);
+            return;
+        }
         ApplicationConfiguration.Initialize();
         using var identity = WindowsIdentity.GetCurrent();
         string name = $@"Local\QuickRun.{identity.User!.Value}";

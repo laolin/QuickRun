@@ -7,7 +7,7 @@ namespace QuickRun.Native;
 internal static class Kernel
 {
     internal const uint NoWindow = 0x08000000;
-    internal const uint NewConsole = 0x00000010;
+    internal const int PseudoConsole = 0x20016;
     internal const uint ExtendedStartup = 0x00080000;
     internal const uint UseStdHandles = 0x100;
     internal const uint KillOnJobClose = 0x2000;

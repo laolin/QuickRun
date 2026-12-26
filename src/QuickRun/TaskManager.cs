@@ -69,7 +69,7 @@ internal sealed class TaskRun
         this.limits = limits;
         var started = DateTimeOffset.Now;
         var runId = Guid.NewGuid().ToString("N");
-        string path = task.Interactive ? "" : Path.Combine(folder, "logs", started.ToString("yyyy-MM-dd"), $"{runId}-{task.Id}.log");
+        string path = Path.Combine(folder, "logs", started.ToString("yyyy-MM-dd"), $"{runId}-{task.Id}.log");
         info = new(runId, task.Id, task.Name, task.Cwd, path, started);
     }
 
@@ -109,13 +109,13 @@ internal sealed class TaskRun
             save?.Invoke(info);
             recorded = true;
             var shell = ShellCommand.Prepare(Definition);
-            if (!Definition.Interactive) log = new(info.LogPath, Definition.IsService ? limits : null);
+            if (Definition.Interactive) shell = Terminal.Wrap(shell);
+            log = new(info.LogPath, Definition.IsService ? limits : null);
             if (!signal.Task.IsCompleted)
             {
-                using var job = JobProcess.Start(shell.Executable, shell.Arguments, Definition.Cwd, Definition.Interactive);
+                using var job = JobProcess.Start(shell.Executable, shell.Arguments, Definition.Cwd);
                 state = RunState.Failed;
-                var pipes = log == null ? Task.CompletedTask :
-                    Task.WhenAll(log.Drain(job.Output!, shell.Encoding), log.Drain(job.Error!, shell.Encoding));
+                var pipes = Task.WhenAll(log.Drain(job.Output, shell.Encoding), log.Drain(job.Error, shell.Encoding));
                 lock (gate)
                 {
                     if (stopResult == null) info = info with { State = RunState.Running };

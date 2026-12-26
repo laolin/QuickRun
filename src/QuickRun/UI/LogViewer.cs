@@ -99,7 +99,7 @@ internal sealed class LogViewer : UserControl
             note.Visible = note.Text.Length > 0;
             lastPath = null;
             if (changed || previous?.Active != run.Active)
-                SetOutput(run.Active ? "请在独立控制台中操作。Quick Run 不读取输入，也不记录终端输出。"
+                SetOutput(run.Active ? "请在独立控制台中操作。此记录没有关联日志。"
                     : "交互任务已结束。此记录仅包含运行信息，未保存终端内容。");
             return;
         }

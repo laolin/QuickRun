@@ -11,6 +11,7 @@ internal static partial class Program
     [STAThread]
     private static int Main(string[] args)
     {
+        if (args is ["--type-fixture", var terminal]) return TypeFixture(uint.Parse(terminal));
         if (args is ["--owner"]) return RunOwner();
         if (args is ["--gui-child"]) return RunGuiChild();
         Directory.CreateDirectory(Root);
