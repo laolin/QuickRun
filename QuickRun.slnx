@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="src/QuickRun/QuickRun.csproj" />
+  <Project Path="tests/QuickRun.Tests/QuickRun.Tests.csproj" />
+</Solution>
