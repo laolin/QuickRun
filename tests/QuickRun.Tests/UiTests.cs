@@ -114,7 +114,18 @@ internal static partial class Program
                         $"WS {idle.WorkingSet64 / 1048576.0:F2} MiB, Private {idle.PrivateMemorySize64 / 1048576.0:F2} MiB, " +
                         $"GDI {GetGuiResources(idle.Handle, 0)}, handles {idle.HandleCount}");
                 }
-                signal.Set();
+                var tray = (NotifyIcon)typeof(MainForm).GetField("tray",
+                    BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(form)!;
+                void ClickTray(MouseButtons button) => typeof(NotifyIcon)
+                    .GetMethod("OnMouseClick", BindingFlags.Instance | BindingFlags.NonPublic)!
+                    .Invoke(tray, [new MouseEventArgs(button, 1, 0, 0, 0)]);
+                ClickTray(MouseButtons.Right);
+                Require(!form.Visible, "托盘右键意外打开窗口");
+                ClickTray(MouseButtons.Left);
+                Require(form.Visible, "单击托盘未恢复窗口");
+                form.WindowState = FormWindowState.Minimized;
+                ClickTray(MouseButtons.Left);
+                Require(form.WindowState == FormWindowState.Normal, "单击托盘未还原最小化窗口");
                 await WaitUntil(() => form.Visible);
                 search.Text = "preview";
                 Button("运行").PerformClick();

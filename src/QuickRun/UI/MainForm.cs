@@ -61,7 +61,10 @@ internal sealed partial class MainForm : Form
             if (!e.Cancel) RebuildTrayMenu();
         };
         tray = new NotifyIcon { Icon = Icon, Text = Text, ContextMenuStrip = menu, Visible = true };
-        tray.DoubleClick += (_, _) => Reveal();
+        tray.MouseClick += (_, e) =>
+        {
+            if (e.Button == MouseButtons.Left) Reveal();
+        };
         manager.Changed += Changed;
         refresh.Tick += (_, _) => UpdateOutput();
         VisibleChanged += (_, _) =>
