@@ -79,14 +79,18 @@ internal static partial class Program
                 form.Close();
                 var menu = (ContextMenuStrip)typeof(MainForm).GetField("menu",
                     BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(form)!;
-                ToolStripMenuItem TrayItem(string name)
+                IEnumerable<ToolStripMenuItem> OpenTray()
                 {
                     var opening = new System.ComponentModel.CancelEventArgs(menu.Items.Count == 0);
                     typeof(ContextMenuStrip).GetMethod("OnOpening", BindingFlags.Instance | BindingFlags.NonPublic)!
                         .Invoke(menu, [opening]);
                     Require(!opening.Cancel, "托盘菜单未打开");
-                    return menu.Items.OfType<ToolStripMenuItem>().Single(item => item.Text == name);
+                    return menu.Items.OfType<ToolStripMenuItem>();
                 }
+                ToolStripMenuItem TrayItem(string name) => OpenTray().Single(item => item.Text == name);
+                var initial = TrayItem("[未运行] 预览服务");
+                Require(initial.Font.SizeInPoints >= 11 && initial.DropDownItems[0].Font.Equals(initial.Font),
+                    "托盘菜单或子菜单字号错误");
                 var web = TrayItem("发布 web");
                 Require(!web.HasDropDownItems && menu.Items.OfType<ToolStripLabel>()
                     .Select(x => x.Text).SequenceEqual(["前端开发", "示例项目"]), "托盘分组或一次性菜单错误");
@@ -118,16 +122,17 @@ internal static partial class Program
                 await WaitUntil(() => Button("重启服务").Enabled);
                 await IsReady(() => false, port, "control-ok", Task.FromResult(""));
                 search.Text = "输出测试";
-                var service = TrayItem("预览服务");
+                var service = TrayItem("[运行中] 预览服务");
                 Require(service.DropDownItems.Cast<ToolStripItem>().Select(x => x.Text)
                     .SequenceEqual(["停止", "重启"]), "常驻任务菜单错误");
                 service.DropDownItems[0].PerformClick();
-                await WaitUntil(() => TrayItem("预览服务").DropDownItems[0].Text == "启动");
+                await WaitUntil(() => OpenTray().Any(item => item.Text == "[已停止] 预览服务"
+                    && item.DropDownItems[0].Text == "启动"));
                 CheckPort(port);
-                TrayItem("预览服务").DropDownItems[0].PerformClick();
+                TrayItem("[已停止] 预览服务").DropDownItems[0].PerformClick();
                 await IsReady(() => false, port, "control-ok", Task.FromResult(""));
                 int completed = history.Query("preview").Count;
-                TrayItem("预览服务").DropDownItems[1].PerformClick();
+                TrayItem("[运行中] 预览服务").DropDownItems[1].PerformClick();
                 await WaitUntil(() => history.Query("preview").Count == completed + 1);
                 await IsReady(() => false, port, "control-ok", Task.FromResult(""));
                 Button("运行").PerformClick();

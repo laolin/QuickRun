@@ -202,6 +202,7 @@ internal sealed partial class MainForm : Form
             refresh.Dispose();
             tray?.Dispose();
             menu.Dispose();
+            trayFont.Dispose();
         }
         base.Dispose(disposing);
     }
