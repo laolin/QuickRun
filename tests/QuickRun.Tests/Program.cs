@@ -18,7 +18,8 @@ internal static partial class Program
         Directory.CreateDirectory(Root);
         try
         {
-            if (args is ["--ui", var folder]) SmokeUi(Path.GetFullPath(folder));
+            if (args is ["--ui", var folder]) SmokeUi(Path.GetFullPath(folder), SystemColorMode.System);
+            else if (args is ["--ui", var output, var mode]) SmokeUi(Path.GetFullPath(output), Enum.Parse<SystemColorMode>(mode, true));
             else if (args is ["--worker", ..]) CheckWorker(args.ElementAtOrDefault(1)).GetAwaiter().GetResult();
             else if (args is ["--console"]) CheckConsole().GetAwaiter().GetResult();
             else TestAsync(args).GetAwaiter().GetResult();

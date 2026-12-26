@@ -19,7 +19,7 @@ internal sealed partial class MainForm : Form
     {
         Dock = DockStyle.Fill, Orientation = Orientation.Horizontal, Size = new(940, 640),
         SplitterDistance = 310, Panel1MinSize = 150, Panel2MinSize = 120, SplitterWidth = 6,
-        BackColor = Color.FromArgb(230, 235, 243)
+        BackColor = Ui.Divider
     };
     private RegisteredWaitHandle? activation;
     private bool exiting;
@@ -42,7 +42,7 @@ internal sealed partial class MainForm : Form
         StartPosition = FormStartPosition.CenterScreen;
         ClientSize = new(1020, 720);
         MinimumSize = new(820, 560);
-        BackColor = Color.White;
+        BackColor = Ui.Surface;
         ForeColor = Ui.Ink;
         Padding = new(16, 10, 16, 0);
         Font = new Font("Microsoft YaHei UI", 9.5f);

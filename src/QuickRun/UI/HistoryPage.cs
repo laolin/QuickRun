@@ -35,7 +35,7 @@ internal sealed partial class MainForm
 
     private Control BuildHistory()
     {
-        var panel = new Panel { Dock = DockStyle.Fill, BackColor = Color.White, Visible = false };
+        var panel = new Panel { Dock = DockStyle.Fill, BackColor = Ui.Surface, Visible = false };
         state.Items.Add("全部状态");
         foreach (var item in filters) state.Items.Add(RunInfo.Label(item));
         state.SelectedIndex = 0;

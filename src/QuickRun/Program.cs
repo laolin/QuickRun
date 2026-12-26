@@ -14,6 +14,7 @@ internal static class Program
             return;
         }
         ApplicationConfiguration.Initialize();
+        Application.SetColorMode(SystemColorMode.System);
         using var identity = WindowsIdentity.GetCurrent();
         string name = $@"Local\QuickRun.{identity.User!.Value}";
         using var activate = new EventWaitHandle(false, EventResetMode.AutoReset, name + ".Show");

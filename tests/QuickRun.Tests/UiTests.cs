@@ -42,10 +42,11 @@ internal static partial class Program
         finally { await run.StopAsync().WaitAsync(TimeSpan.FromSeconds(10)); }
     }
 
-    private static void SmokeUi(string screenshots)
+    private static void SmokeUi(string screenshots, SystemColorMode mode)
     {
         Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
         Application.EnableVisualStyles();
+        Application.SetColorMode(mode);
         Application.SetCompatibleTextRenderingDefault(false);
         Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
         Directory.CreateDirectory(screenshots);
@@ -75,6 +76,10 @@ internal static partial class Program
                 await Task.Delay(400);
                 Console.WriteLine($"DPI={form.DeviceDpi}, area={Screen.FromControl(form).WorkingArea.Size}, window={form.Size}, column={list.Columns[0].Width}");
                 Require(list.Items.Count == 4 && list.SelectedItems.Count == 1, "未默认选中任务");
+                bool dark = mode == SystemColorMode.System ? Application.IsDarkModeEnabled : mode == SystemColorMode.Dark;
+                foreach (var control in new Control[] { form, list, log, search })
+                    Require((control.BackColor.GetBrightness() < control.ForeColor.GetBrightness()) == dark,
+                        $"主题错误 {control.GetType().Name} {control.BackColor} {control.ForeColor}");
                 CaptureWindow(form, screenshots, "tasks");
                 form.Close();
                 var menu = (ContextMenuStrip)typeof(MainForm).GetField("menu",
@@ -119,7 +124,7 @@ internal static partial class Program
                 await form.ExitAsync(runs => { asked = runs.Single().Definition.Id == "preview"; return false; });
                 Require(asked && form.Visible && Button("停止").Enabled, "取消退出后任务未保留");
                 Button("重启服务").PerformClick();
-                await WaitUntil(() => Button("重启服务").Enabled);
+                await WaitUntil(() => history.Query("preview").Count == 1 && Button("重启服务").Enabled);
                 await IsReady(() => false, port, "control-ok", Task.FromResult(""));
                 search.Text = "输出测试";
                 var service = TrayItem("[运行中] 预览服务");

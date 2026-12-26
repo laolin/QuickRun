@@ -21,7 +21,7 @@ internal sealed partial class MainForm
 
     private Control BuildTasks()
     {
-        var panel = new Panel { Dock = DockStyle.Fill, BackColor = Color.White };
+        var panel = new Panel { Dock = DockStyle.Fill, BackColor = Ui.Surface };
         var bar = Ui.Row(search, start, stop, restart);
         bar.Padding = new(0, 3, 0, 8);
         panel.Controls.Add(empty);

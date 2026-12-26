@@ -13,8 +13,8 @@ internal sealed class LogViewer : UserControl
     private readonly OutputBox text = new()
     {
         ReadOnly = true, WordWrap = false, Multiline = true, MaxLength = 0, Dock = DockStyle.Fill,
-        BorderStyle = BorderStyle.None, BackColor = Color.FromArgb(21, 31, 46),
-        ForeColor = Color.FromArgb(225, 235, 248), Font = new Font("Consolas", 10.5f),
+        BorderStyle = BorderStyle.None, BackColor = Ui.Output,
+        ForeColor = Ui.Ink, Font = new Font("Consolas", 10.5f),
         HideSelection = false, ScrollBars = ScrollBars.Both
     };
     private readonly Label note = new()
@@ -44,7 +44,7 @@ internal sealed class LogViewer : UserControl
     {
         SuspendLayout();
         Dock = DockStyle.Fill;
-        BackColor = Color.White;
+        BackColor = Ui.Surface;
         var buttons = Ui.Row(follow, open, folder);
         buttons.Dock = DockStyle.Right;
         var header = new Panel { Height = 44, Dock = DockStyle.Top, Padding = new(0, 3, 0, 4) };
