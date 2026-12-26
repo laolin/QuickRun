@@ -15,4 +15,16 @@
     <EmbeddedResource Include="QuickRun.ico" />
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.16" />
   </ItemGroup>
+  <PropertyGroup>
+    <WorkerProject>$(MSBuildProjectDirectory)\..\QuickRun.Worker\QuickRun.Worker.csproj</WorkerProject>
+    <WorkerDir>$(MSBuildProjectDirectory)\..\QuickRun.Worker\bin\$(Configuration)\net10.0-windows\win-x64\publish\</WorkerDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="$(WorkerProject)" ReferenceOutputAssembly="false" Private="false" />
+    <EmbeddedResource Include="$(WorkerDir)QuickRun.Worker.exe" LogicalName="QuickRun.Worker.exe" />
+  </ItemGroup>
+  <Target Name="PublishWorker" BeforeTargets="PrepareResources">
+    <MSBuild Projects="$(WorkerProject)" Targets="Publish" Properties="Configuration=$(Configuration);SelfContained=$(SelfContained)"
+             RemoveProperties="PublishProfile;PublishDir;RuntimeIdentifier;PublishSingleFile;IncludeNativeLibrariesForSelfExtract;_CommandLineDefinedOutputPath" />
+  </Target>
 </Project>

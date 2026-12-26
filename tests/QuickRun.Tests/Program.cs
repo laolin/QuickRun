@@ -12,12 +12,14 @@ internal static partial class Program
     private static int Main(string[] args)
     {
         if (args is ["--type-fixture", var terminal]) return TypeFixture(uint.Parse(terminal));
+        if (args is ["--worker-ui", var home, var port]) return StartAndExit(home, int.Parse(port));
         if (args is ["--owner"]) return RunOwner();
         if (args is ["--gui-child"]) return RunGuiChild();
         Directory.CreateDirectory(Root);
         try
         {
             if (args is ["--ui", var folder]) SmokeUi(Path.GetFullPath(folder));
+            else if (args is ["--worker", ..]) CheckWorker(args.ElementAtOrDefault(1)).GetAwaiter().GetResult();
             else if (args is ["--console"]) CheckConsole().GetAwaiter().GetResult();
             else TestAsync(args).GetAwaiter().GetResult();
             Console.WriteLine("PASS");

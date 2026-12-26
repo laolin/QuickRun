@@ -33,6 +33,7 @@ internal sealed partial class MainForm : Form
         history = new HistoryStore(folder);
         previousRuns = history.Query(latestPerTask: true).ToDictionary(r => r.TaskId, StringComparer.OrdinalIgnoreCase);
         manager = new TaskManager(folder, history.Save);
+        manager.Reconnect(history);
         Text = "Quick Run";
         using var stream = typeof(MainForm).Assembly.GetManifestResourceStream("QuickRun.QuickRun.ico")!;
         Icon = new Icon(stream, 32, 32);
@@ -151,21 +152,33 @@ internal sealed partial class MainForm : Form
         UpdateOutput();
     }
 
-    private bool ConfirmExit(TaskRun[] active)
+    private bool ConfirmExit(ITaskRun[] active)
     {
         Reveal();
         var names = string.Join(Environment.NewLine, active.Select(r => "• " + r.Definition.Name));
-        return MessageBox.Show(this, $"退出会强制停止以下任务，发布可能只完成一部分。\n\n{names}\n\n确认停止并退出？",
+        return MessageBox.Show(this, $"退出会强制停止以下任务（配置为保留的服务继续运行），发布可能只完成一部分。\n\n{names}\n\n确认停止并退出？",
             Text, MessageBoxButtons.OKCancel, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) == DialogResult.OK;
     }
 
-    internal async Task ExitAsync(Func<TaskRun[], bool> confirm)
+    internal async Task ExitAsync(Func<ITaskRun[], bool> confirm)
     {
         if (exiting || closing) return;
-        var active = manager.Active();
+        var active = manager.Active().Where(r => !r.Definition.KeepAliveOnExit).ToArray();
         if (active.Length > 0 && !confirm(active)) return;
         exiting = true;
         Enabled = false;
+        try
+        {
+            await Task.WhenAll(manager.Active().OfType<WorkerRun>().Select(r => r.Ready))
+                .WaitAsync(TimeSpan.FromSeconds(15));
+        }
+        catch (TimeoutException)
+        {
+            exiting = false;
+            Enabled = true;
+            MessageBox.Show(this, "后台服务仍在启动，请稍后重试。", Text);
+            return;
+        }
         if ((await Task.WhenAll(active.Select(r => r.StopAsync()))).Any(done => !done))
         {
             exiting = false;

@@ -139,24 +139,52 @@ internal sealed class HistoryStore
             where.Add("state = $state");
             query.Parameters.AddWithValue("$state", state.ToString());
         }
-        const string fields = "run_id,task_id,name,cwd,log_path,started,state,ended,duration,exit_code,note,truncated,incomplete";
+
         string clause = string.Join(" AND ", where);
         const string order = "started DESC, run_id DESC";
         if (latestPerTask)
         {
             query.CommandText = $"""
-                SELECT {fields} FROM (
-                    SELECT {fields}, row_number() OVER (PARTITION BY task_id ORDER BY {order}) AS rn
+                SELECT {Fields} FROM (
+                    SELECT {Fields}, row_number() OVER (PARTITION BY task_id ORDER BY {order}) AS rn
                     FROM runs WHERE {clause}
                 ) WHERE rn=1
                 """;
         }
         else
         {
-            query.CommandText = $"SELECT {fields} FROM runs WHERE {clause} ORDER BY {order} LIMIT $limit OFFSET $offset";
+            query.CommandText = $"SELECT {Fields} FROM runs WHERE {clause} ORDER BY {order} LIMIT $limit OFFSET $offset";
             query.Parameters.AddWithValue("$limit", limit);
             query.Parameters.AddWithValue("$offset", offset);
         }
+        return Read(query);
+    }
+
+    private const string Fields = "run_id,task_id,name,cwd,log_path,started,state,ended,duration,exit_code,note,truncated,incomplete";
+
+    internal List<(string Id, int Pid, long Started)> ActiveOwners()
+    {
+        using var db = Open();
+        using var query = db.CreateCommand();
+        query.CommandText = "SELECT run_id,owner,owner_start FROM runs WHERE ended IS NULL AND state <> 'Interrupted'";
+        using var rows = query.ExecuteReader();
+        var result = new List<(string, int, long)>();
+        while (rows.Read()) result.Add((rows.GetString(0), rows.GetInt32(1), rows.GetInt64(2)));
+        return result;
+    }
+
+    internal RunInfo? FindRun(string id, bool recover = false)
+    {
+        using var db = Open();
+        if (recover) Recover(db);
+        using var query = db.CreateCommand();
+        query.CommandText = $"SELECT {Fields} FROM runs WHERE run_id=$id";
+        query.Parameters.AddWithValue("$id", id);
+        return Read(query).SingleOrDefault();
+    }
+
+    private static List<RunInfo> Read(SqliteCommand query)
+    {
         using var reader = query.ExecuteReader();
         var result = new List<RunInfo>();
         while (reader.Read())

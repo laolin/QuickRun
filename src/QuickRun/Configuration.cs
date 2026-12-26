@@ -61,6 +61,7 @@ internal sealed partial class Configuration(string folder)
         if (task.Mode is not ("once" or "service")) return "mode 只能为 once 或 service。";
         if (task.Shell is not ("pwsh" or "cmd")) return "shell 只能为 pwsh 或 cmd。";
         if (task.Encoding is not (null or "utf-8")) return "encoding 可省略或指定 utf-8。";
+        if (task.KeepAliveOnExit && !task.IsService) return "keepAliveOnExit 仅用于 service 任务。";
         if (task.Interactive && task.IsService) return "独立交互控制台仅用于 once 任务。";
         return null;
     }

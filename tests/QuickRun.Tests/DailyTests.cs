@@ -34,7 +34,7 @@ internal static partial class Program
             Reject<InvalidDataException>(config.Reload);
         }
         foreach (var invalid in new[] { original with { Mode = "bad" }, original with { Shell = "other" },
-                     original with { Cwd = "." }, original with { Command = "" } })
+                     original with { KeepAliveOnExit = true }, original with { Cwd = "." }, original with { Command = "" } })
         {
             SaveConfig(config.FilePath, invalid);
             Reject<InvalidDataException>(config.Reload);

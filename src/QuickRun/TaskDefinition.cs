@@ -4,7 +4,8 @@ using QuickRun.Native;
 namespace QuickRun;
 
 internal sealed record TaskDefinition(string Id, string Name, string Cwd, string Command, string Mode,
-    string Group = "", string Shell = "pwsh", string? Encoding = null, bool Interactive = false)
+    string Group = "", string Shell = "pwsh", string? Encoding = null, bool Interactive = false,
+    bool KeepAliveOnExit = false)
 {
     public bool IsService => Mode == "service";
 }

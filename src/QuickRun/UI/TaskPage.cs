@@ -17,7 +17,7 @@ internal sealed partial class MainForm
     };
     private bool rebuilding;
     private TaskDefinition? Selected => tasks.SelectedItems.Count == 0 ? null : tasks.SelectedItems[0].Tag as TaskDefinition;
-    private TaskRun? Current => Selected == null ? null : manager.Latest(Selected.Id);
+    private ITaskRun? Current => Selected == null ? null : manager.Latest(Selected.Id);
 
     private Control BuildTasks()
     {
@@ -126,9 +126,9 @@ internal sealed partial class MainForm
     private static string GroupName(TaskDefinition task) =>
         string.IsNullOrWhiteSpace(task.Group) ? "未分组" : task.Group;
 
-    private static bool CanStop(TaskRun? run) => run?.Info is { Active: true, State: not RunState.Stopping };
+    private static bool CanStop(ITaskRun? run) => run?.Info is { Active: true, State: not RunState.Stopping };
 
-    private async Task StopTask(TaskRun? run, bool startAgain)
+    private async Task StopTask(ITaskRun? run, bool startAgain)
     {
         if (run == null || !CanStop(run) || exiting || closing) return;
         if (!run.Definition.IsService && MessageBox.Show(this, $"强制停止“{run.Definition.Name}”可能中断发布，确定继续？",
