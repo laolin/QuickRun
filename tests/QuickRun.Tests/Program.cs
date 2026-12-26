@@ -15,7 +15,8 @@ internal static partial class Program
         Directory.CreateDirectory(Root);
         try
         {
-            TestAsync(args).GetAwaiter().GetResult();
+            if (args is ["--ui", var folder]) SmokeUi(Path.GetFullPath(folder));
+            else TestAsync(args).GetAwaiter().GetResult();
             Console.WriteLine("PASS");
             return 0;
         }
@@ -37,6 +38,9 @@ internal static partial class Program
 
     private static async Task TestAsync(string[] args)
     {
+        CheckConfiguration();
+        CheckLog();
+        await CheckManager();
         await CheckShells();
         await CheckOwnerCrash();
         if (args is ["--vite", var folder, var cycles])

@@ -8,8 +8,10 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <Product>Quick Run</Product>
+    <ApplicationIcon>QuickRun.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="QuickRun.Tests" />
+    <EmbeddedResource Include="QuickRun.ico" />
   </ItemGroup>
 </Project>
