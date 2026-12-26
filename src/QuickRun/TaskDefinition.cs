@@ -4,7 +4,7 @@ using QuickRun.Native;
 namespace QuickRun;
 
 internal sealed record TaskDefinition(string Id, string Name, string Cwd, string Command, string Mode,
-    string Group = "", string Shell = "pwsh", string? Encoding = null)
+    string Group = "", string Shell = "pwsh", string? Encoding = null, bool Interactive = false)
 {
     public bool IsService => Mode == "service";
 }
@@ -26,10 +26,17 @@ internal sealed record ShellCommand(string Executable, string Arguments, Encodin
 
         if (task.Shell != "pwsh") throw new ArgumentException("仅支持 pwsh 和 cmd。");
         var executable = FindPowerShell(Environment.GetEnvironmentVariable("PATH"));
+        // A script invoked as command text can have its explicit nonzero exit code
+        // collapsed to 1 by pwsh. In a console, pass a standalone script to -File.
+        if (task.Interactive && task.Command.EndsWith(".ps1", StringComparison.OrdinalIgnoreCase)
+            && (task.Command.StartsWith(@".\") || task.Command.StartsWith("./") || Path.IsPathFullyQualified(task.Command))
+            && File.Exists(Path.Combine(task.Cwd, task.Command)))
+            return new(executable, $"-NoLogo -NoProfile -File \"{task.Command}\"", Encoding.UTF8);
         const string prefix = "[Console]::OutputEncoding = $OutputEncoding = [Text.UTF8Encoding]::new($false)\n";
-        var encoded = Convert.ToBase64String(Encoding.Unicode.GetBytes(prefix + task.Command));
-        return new(executable, $"-NoLogo -NoProfile -NonInteractive -OutputFormat Text -EncodedCommand {encoded}",
-            Encoding.UTF8);
+        var command = task.Interactive ? task.Command : prefix + task.Command;
+        var encoded = Convert.ToBase64String(Encoding.Unicode.GetBytes(command));
+        string mode = task.Interactive ? "" : "-NonInteractive ";
+        return new(executable, $"-NoLogo -NoProfile {mode}-OutputFormat Text -EncodedCommand {encoded}", Encoding.UTF8);
     }
 
     internal static string FindPowerShell(string? path)

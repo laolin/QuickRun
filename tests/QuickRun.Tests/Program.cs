@@ -12,10 +12,12 @@ internal static partial class Program
     private static int Main(string[] args)
     {
         if (args is ["--owner"]) return RunOwner();
+        if (args is ["--gui-child"]) return RunGuiChild();
         Directory.CreateDirectory(Root);
         try
         {
             if (args is ["--ui", var folder]) SmokeUi(Path.GetFullPath(folder));
+            else if (args is ["--console"]) CheckConsole().GetAwaiter().GetResult();
             else TestAsync(args).GetAwaiter().GetResult();
             Console.WriteLine("PASS");
             return 0;
@@ -60,10 +62,10 @@ internal static partial class Program
         return JobProcess.Start(shell.Executable, shell.Arguments, definition.Cwd);
     }
 
-    private static Task<string> Read(Stream source, Encoding encoding) =>
+    private static Task<string> Read(Stream? source, Encoding encoding) =>
         Task.Factory.StartNew(() =>
         {
-            using var reader = new StreamReader(source, encoding, false, 4096, true);
+            using var reader = new StreamReader(source!, encoding, false, 4096, true);
             return reader.ReadToEnd();
         }, TaskCreationOptions.LongRunning);
 

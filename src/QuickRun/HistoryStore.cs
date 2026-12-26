@@ -69,7 +69,7 @@ internal sealed class HistoryStore
         {
             using var update = db.CreateCommand();
             update.CommandText = """
-                UPDATE runs SET state='Interrupted', incomplete=1,
+                UPDATE runs SET state='Interrupted', incomplete=(log_path <> ''),
                     note='管理程序异常退出。重新发布前请检查上次部署结果。'
                 WHERE owner=$id AND owner_start=$started AND ended IS NULL AND state <> 'Interrupted'
                 """;

@@ -57,7 +57,7 @@ internal sealed class LogViewer : UserControl
         Controls.Add(header);
         ResumeLayout(true);
 
-        text.Reading += () => follow.Checked = false;
+        text.Reading += () => { if (follow.Enabled) follow.Checked = false; };
         follow.CheckedChanged += (_, _) =>
         {
             if (displayed == null) return;
@@ -82,6 +82,7 @@ internal sealed class LogViewer : UserControl
             SetOutput("");
         }
         displayed = run;
+        follow.Enabled = run is { LogPath.Length: > 0 } && (run.Active || !follow.Checked);
         if (run == null)
         {
             title.Text = "运行输出";
@@ -91,6 +92,17 @@ internal sealed class LogViewer : UserControl
         }
         title.Text = $"{run.Name}    ·    {RunInfo.Label(run.State)}    ·    {run.Started:MM-dd HH:mm:ss}    ·    {run.Duration}"
             + (run.ExitCode is int code ? $"    ·    退出码 {code}" : "");
+        if (run.LogPath.Length == 0)
+        {
+            open.Enabled = folder.Enabled = false;
+            note.Text = run.Note ?? "";
+            note.Visible = note.Text.Length > 0;
+            lastPath = null;
+            if (changed || previous?.Active != run.Active)
+                SetOutput(run.Active ? "请在独立控制台中操作。Quick Run 不读取输入，也不记录终端输出。"
+                    : "交互任务已结束。此记录仅包含运行信息，未保存终端内容。");
+            return;
+        }
         if (!follow.Checked || (!changed && previous == run && lastRevision == revision)) return;
         try
         {

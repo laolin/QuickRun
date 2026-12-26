@@ -21,12 +21,12 @@ internal sealed class JobProcess : IDisposable
     private readonly RegisteredWaitHandle registration;
     private readonly TaskCompletionSource exited = new(TaskCreationOptions.RunContinuationsAsynchronously);
     public Task RootExited => exited.Task;
-    public AnonymousPipeServerStream Output { get; }
-    public AnonymousPipeServerStream Error { get; }
+    public AnonymousPipeServerStream? Output { get; }
+    public AnonymousPipeServerStream? Error { get; }
     public uint Id { get; }
 
     private JobProcess(SafeFileHandle job, ProcessInfo info,
-        AnonymousPipeServerStream output, AnonymousPipeServerStream error)
+        AnonymousPipeServerStream? output, AnonymousPipeServerStream? error)
     {
         this.job = job;
         process = new ProcessSignal(info.Process);
@@ -37,7 +37,7 @@ internal sealed class JobProcess : IDisposable
             (_, _) => exited.TrySetResult(), null, Timeout.Infinite, true);
     }
 
-    public static JobProcess Start(string executable, string arguments, string cwd)
+    public static JobProcess Start(string executable, string arguments, string cwd, bool interactive = false)
     {
         var job = CreateJobObjectW(0, 0);
         AnonymousPipeServerStream? output = null, error = null;
@@ -47,6 +47,12 @@ internal sealed class JobProcess : IDisposable
             ExtendedLimits limits = new() { Basic = new BasicLimits { Flags = KillOnJobClose } };
             Check(SetInformationJobObject(job, ExtendedLimitInfo, ref limits, Marshal.SizeOf<ExtendedLimits>()),
                 "设置异常回收");
+            if (interactive)
+            {
+                var console = Create(executable, arguments, cwd, job.DangerousGetHandle(), 0, 0, 0);
+                using var initialThread = new SafeWaitHandle(console.Thread, true);
+                return new(job, console, null, null);
+            }
             output = new(PipeDirection.In, HandleInheritability.Inheritable);
             error = new(PipeDirection.In, HandleInheritability.Inheritable);
             SecurityAttributes security = new() { Size = Marshal.SizeOf<SecurityAttributes>(), Inherit = 1 };
@@ -71,28 +77,32 @@ internal sealed class JobProcess : IDisposable
     private static unsafe ProcessInfo Create(string executable, string arguments, string cwd,
         nint job, nint input, nint output, nint error)
     {
+        bool redirect = input != 0;
+        int attributeCount = redirect ? 2 : 1;
         nuint size = 0;
-        InitializeProcThreadAttributeList(0, 2, 0, ref size);
+        InitializeProcThreadAttributeList(0, attributeCount, 0, ref size);
         Check(size > 0, "获取进程属性大小");
         var list = Marshal.AllocHGlobal(checked((nint)size));
         bool initialized = false;
         try
         {
-            initialized = InitializeProcThreadAttributeList(list, 2, 0, ref size);
+            initialized = InitializeProcThreadAttributeList(list, attributeCount, 0, ref size);
             Check(initialized, "初始化进程属性");
             // Both arrays must stay valid until DeleteProcThreadAttributeList.
             nint* handles = stackalloc nint[] { input, output, error };
-            Check(UpdateProcThreadAttribute(list, 0, HandleList, (nint)handles, (nuint)(3 * sizeof(nint)), 0, 0),
-                "限制句柄继承");
+            if (redirect)
+                Check(UpdateProcThreadAttribute(list, 0, HandleList, (nint)handles, (nuint)(3 * sizeof(nint)), 0, 0),
+                    "限制句柄继承");
             Check(UpdateProcThreadAttribute(list, 0, JobList, (nint)(&job), (nuint)sizeof(nint), 0, 0),
                 "设置进程作业");
             StartupInfoEx startup = new()
             {
-                Size = sizeof(StartupInfoEx), Flags = UseStdHandles, Attributes = list,
+                Size = sizeof(StartupInfoEx), Flags = redirect ? UseStdHandles : 0, Attributes = list,
                 Stdin = input, Stdout = output, Stderr = error
             };
             var commandLine = new StringBuilder($"\"{executable}\" {arguments}");
-            Check(CreateProcessW(executable, commandLine, 0, 0, true, NoWindow | ExtendedStartup, 0, cwd,
+            uint flags = (redirect ? NoWindow : NewConsole) | ExtendedStartup;
+            Check(CreateProcessW(executable, commandLine, 0, 0, redirect, flags, 0, cwd,
                 ref startup, out var info), "启动执行器");
             return info;
         }
@@ -136,7 +146,7 @@ internal sealed class JobProcess : IDisposable
         registration.Unregister(null);
         job.Dispose();
         process.Dispose();
-        Output.Dispose();
-        Error.Dispose();
+        Output?.Dispose();
+        Error?.Dispose();
     }
 }

@@ -6,6 +6,42 @@ namespace QuickRun.Tests;
 
 internal static partial class Program
 {
+    private static int RunGuiChild()
+    {
+        using var window = new Form { Text = "GUI fixture", Opacity = 0, ShowInTaskbar = false };
+        using var timeout = new System.Windows.Forms.Timer { Interval = 45000 };
+        timeout.Tick += (_, _) => window.Close();
+        window.Shown += (_, _) =>
+        {
+            if (window.Visible) File.WriteAllText("gui.ready", Environment.ProcessId.ToString());
+            timeout.Start();
+        };
+        Application.Run(window);
+        return 0;
+    }
+
+    private static async Task CheckGuiService()
+    {
+        var manager = new TaskManager(Root);
+        string exe = Environment.ProcessPath!.Replace("'", "''");
+        string assembly = typeof(Program).Assembly.Location.Replace("'", "''");
+        string child = Path.GetFileNameWithoutExtension(exe) == "dotnet" ? $"'{exe}' '{assembly}'" : $"'{exe}'";
+        var task = new TaskDefinition("gui", "GUI 测试", Root, $"& {child} --gui-child", "service");
+        var run = manager.Start(task);
+        try
+        {
+            string ready = Path.Combine(Root, "gui.ready");
+            await WaitUntil(() => File.Exists(ready) && new FileInfo(ready).Length > 0);
+            using var childProcess = Process.GetProcessById(int.Parse(File.ReadAllText(ready)));
+            Require(!childProcess.HasExited && manager.Start(task) == run, "GUI 子窗口未常驻或重复启动");
+            Require(await run.StopAsync().WaitAsync(TimeSpan.FromSeconds(10)), "GUI 服务停止失败");
+            await childProcess.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5));
+            Require(run.Info.State == RunState.Stopped, "GUI 状态错误");
+            Console.WriteLine("GUI fixture: child window shown, duplicate blocked, job stopped");
+        }
+        finally { await run.StopAsync().WaitAsync(TimeSpan.FromSeconds(10)); }
+    }
+
     private static void SmokeUi(string screenshots)
     {
         Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
@@ -40,6 +76,20 @@ internal static partial class Program
                 Console.WriteLine($"DPI={form.DeviceDpi}, area={Screen.FromControl(form).WorkingArea.Size}, window={form.Size}, column={list.Columns[0].Width}");
                 Require(list.Items.Count == 4 && list.SelectedItems.Count == 1, "未默认选中任务");
                 CaptureWindow(form, screenshots, "tasks");
+                form.Close();
+                using (var idle = Process.GetCurrentProcess())
+                {
+                    await Task.Delay(1000);
+                    idle.Refresh();
+                    var baseline = idle.TotalProcessorTime;
+                    await Task.Delay(5000);
+                    idle.Refresh();
+                    Console.WriteLine($"Idle UI 5s: CPU {(idle.TotalProcessorTime - baseline).TotalMilliseconds:F0} ms, " +
+                        $"WS {idle.WorkingSet64 / 1048576.0:F2} MiB, Private {idle.PrivateMemorySize64 / 1048576.0:F2} MiB, " +
+                        $"GDI {GetGuiResources(idle.Handle, 0)}, handles {idle.HandleCount}");
+                }
+                signal.Set();
+                await WaitUntil(() => form.Visible);
                 search.Text = "preview";
                 Button("运行").PerformClick();
                 await IsReady(() => false, port, "control-ok", Task.FromResult(""));
@@ -53,6 +103,13 @@ internal static partial class Program
                 search.Text = "输出测试";
                 Button("运行").PerformClick();
                 await WaitUntil(() => log.Text.Contains("中文"));
+                var follow = All(form).OfType<CheckBox>().Single(x => x.Text == "跟随输出");
+                follow.Checked = false;
+                log.Select(0, 2);
+                var selected = log.SelectedText;
+                await Task.Delay(500);
+                Require(selected == "中文" && log.SelectedText == selected, "暂停跟随后选区变化");
+                follow.Checked = true;
                 var proc = Process.GetCurrentProcess();
                 proc.Refresh();
                 var cpu = proc.TotalProcessorTime;
@@ -105,7 +162,9 @@ internal static partial class Program
                 Button("重新加载").PerformClick();
                 Button("运行").PerformClick();
                 await IsReady(() => false, port, "control-ok", Task.FromResult(""));
-                Console.WriteLine("UI: search, service restart, tray hide/show, high output, reload and stop OK");
+                await CheckGuiService();
+                await IsReady(() => false, port, "control-ok", Task.FromResult(""));
+                Console.WriteLine("UI: search, service restart, tray hide/show, high output, history, reload and stop OK");
             }
             catch (Exception ex) { error = ex; }
             finally

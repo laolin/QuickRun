@@ -76,6 +76,33 @@ internal static partial class Program
         Console.WriteLine("Logs: ANSI, CR, size limits, old date folder, rotation, tail and full output OK");
     }
 
+    private static async Task CheckConsole()
+    {
+        string folder = Path.Combine(Root, "交互脚本");
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, "test.ps1"), """
+            if ([Console]::IsInputRedirected -or [Console]::IsOutputRedirected -or [Console]::IsErrorRedirected) { exit 41 }
+            $null = [Console]::KeyAvailable
+            node -e "console.log('Local terminal test'); process.exit(process.stdin.isTTY && process.stdout.isTTY && process.stderr.isTTY ? 23 : 42)"
+            exit $LASTEXITCODE
+            """);
+        var definition = new TaskDefinition("interactive", "交互测试", folder, @".\test.ps1", "once", Interactive: true);
+        var config = new Configuration(Root);
+        SaveConfig(config.FilePath, definition with { Mode = "service" });
+        Reject<InvalidDataException>(config.Reload);
+        SaveConfig(config.FilePath, definition);
+        config.Reload();
+        var db = new HistoryStore(Root);
+        var manager = new TaskManager(Root, db.Save);
+        var run = manager.Start(config.Tasks.Single());
+        await run.Completion.WaitAsync(TimeSpan.FromSeconds(25));
+        Require(run.Info.ExitCode == 23, $"独立终端检查失败，退出码 {run.Info.ExitCode}，{run.Info.Note}");
+        var saved = db.Query().Single();
+        Require(saved.ExitCode == 23 && saved.LogPath.Length == 0 && !Directory.Exists(Path.Combine(Root, "logs")),
+            "交互任务意外产生终端日志");
+        Console.WriteLine("Console: pwsh input/output/error and native child TTY available; no log captured");
+    }
+
     private static async Task CheckManager()
     {
         var manager = new TaskManager(Root);

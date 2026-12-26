@@ -67,7 +67,8 @@ internal sealed partial class MainForm
             tasks.Groups.Add(section);
             foreach (var t in group)
             {
-                var item = new ListViewItem([t.Name, t.Id, t.IsService ? "常驻" : "一次性", "", "", "", ""], section)
+                string kind = t.Interactive ? "交互" : t.IsService ? "常驻" : "一次性";
+                var item = new ListViewItem([t.Name, t.Id, kind, "", "", "", ""], section)
                     { Tag = t, ToolTipText = t.Cwd, UseItemStyleForSubItems = false };
                 tasks.Items.Add(item);
                 UpdateItem(item);
@@ -81,6 +82,9 @@ internal sealed partial class MainForm
         tasks.Visible = tasks.Items.Count > 0;
         if (tasks.Items.Count > 0)
         {
+            if (query.Length > 0)
+                preferred = tasks.Items.Cast<ListViewItem>().FirstOrDefault(item =>
+                    ((TaskDefinition)item.Tag!).Id.Equals(query, StringComparison.OrdinalIgnoreCase)) ?? preferred;
             preferred ??= tasks.Items[0];
             preferred.Selected = preferred.Focused = true;
             preferred.EnsureVisible();

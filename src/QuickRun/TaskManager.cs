@@ -45,7 +45,19 @@ internal sealed class TaskRun
     private volatile RunInfo info;
     private volatile RunLog? log;
     public TaskDefinition Definition { get; }
-    public RunInfo Info => info;
+    public RunInfo Info
+    {
+        get
+        {
+            var current = info;
+            var output = log;
+            if (!current.Active || output == null || (!output.Truncated && output.Error == null)) return current;
+            return current with
+            {
+                Truncated = output.Truncated, Incomplete = output.Error != null, Note = current.Note ?? output.Error
+            };
+        }
+    }
     public Task Completion => finished.Task;
     public long Revision => log?.Revision ?? 0;
 
@@ -57,7 +69,7 @@ internal sealed class TaskRun
         this.limits = limits;
         var started = DateTimeOffset.Now;
         var runId = Guid.NewGuid().ToString("N");
-        string path = Path.Combine(folder, "logs", started.ToString("yyyy-MM-dd"), $"{runId}-{task.Id}.log");
+        string path = task.Interactive ? "" : Path.Combine(folder, "logs", started.ToString("yyyy-MM-dd"), $"{runId}-{task.Id}.log");
         info = new(runId, task.Id, task.Name, task.Cwd, path, started);
     }
 
@@ -97,12 +109,13 @@ internal sealed class TaskRun
             save?.Invoke(info);
             recorded = true;
             var shell = ShellCommand.Prepare(Definition);
-            log = new(info.LogPath, Definition.IsService ? limits : null);
+            if (!Definition.Interactive) log = new(info.LogPath, Definition.IsService ? limits : null);
             if (!signal.Task.IsCompleted)
             {
-                using var job = JobProcess.Start(shell.Executable, shell.Arguments, Definition.Cwd);
+                using var job = JobProcess.Start(shell.Executable, shell.Arguments, Definition.Cwd, Definition.Interactive);
                 state = RunState.Failed;
-                var pipes = Task.WhenAll(log.Drain(job.Output, shell.Encoding), log.Drain(job.Error, shell.Encoding));
+                var pipes = log == null ? Task.CompletedTask :
+                    Task.WhenAll(log.Drain(job.Output!, shell.Encoding), log.Drain(job.Error!, shell.Encoding));
                 lock (gate)
                 {
                     if (stopResult == null) info = info with { State = RunState.Running };
@@ -111,7 +124,7 @@ internal sealed class TaskRun
                 await WatchAsync(job);
                 code = job.ExitCode;
                 try { await pipes.WaitAsync(TimeSpan.FromSeconds(5)); }
-                catch (TimeoutException) { log.MarkIncomplete("等待输出超时，日志末尾可能缺失。"); }
+                catch (TimeoutException) { log?.MarkIncomplete("等待输出超时，日志末尾可能缺失。"); }
                 state = Definition.IsService ? RunState.Exited : code == 0 ? RunState.Succeeded : RunState.Failed;
             }
             else state = RunState.Stopped;
