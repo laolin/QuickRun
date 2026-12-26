@@ -13,5 +13,6 @@
   <ItemGroup>
     <InternalsVisibleTo Include="QuickRun.Tests" />
     <EmbeddedResource Include="QuickRun.ico" />
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.16" />
   </ItemGroup>
 </Project>

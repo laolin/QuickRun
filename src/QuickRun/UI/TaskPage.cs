@@ -92,7 +92,7 @@ internal sealed partial class MainForm
     private void UpdateItem(ListViewItem item)
     {
         var task = (TaskDefinition)item.Tag!;
-        var run = manager.Latest(task.Id)?.Info;
+        var run = manager.Latest(task.Id)?.Info ?? previousRuns.GetValueOrDefault(task.Id);
         item.SubItems[3].Text = run == null ? "未运行" : RunInfo.Label(run.State);
         item.SubItems[3].ForeColor = Ui.StateColor(run?.State);
         item.SubItems[4].Text = run?.Started.LocalDateTime.ToString("yyyy-MM-dd HH:mm:ss") ?? "—";
@@ -132,8 +132,10 @@ internal sealed partial class MainForm
     private void UpdateOutput()
     {
         if (!Visible || closing) return;
+        if (showingHistory) { ShowRecord(); return; }
         var current = Current;
-        viewer.Display(current?.Info, current?.Revision ?? 0);
+        var last = Selected == null ? null : previousRuns.GetValueOrDefault(Selected.Id);
+        viewer.Display(current?.Info ?? last, current?.Revision ?? 0);
         refresh.Enabled = current?.Info.Active == true;
         if (current != null && tasks.SelectedItems.Count != 0)
             tasks.SelectedItems[0].SubItems[5].Text = current.Info.Duration;

@@ -3,6 +3,8 @@ namespace QuickRun.UI;
 internal sealed partial class MainForm : Form
 {
     private readonly Configuration configuration;
+    private readonly HistoryStore history;
+    private readonly Dictionary<string, RunInfo> previousRuns;
     private readonly TaskManager manager;
     private readonly LogViewer viewer = new();
     private readonly NotifyIcon tray;
@@ -28,7 +30,9 @@ internal sealed partial class MainForm : Form
     {
         SuspendLayout();
         configuration = new Configuration(folder);
-        manager = new TaskManager(folder);
+        history = new HistoryStore(folder);
+        previousRuns = history.Query(latestPerTask: true).ToDictionary(r => r.TaskId, StringComparer.OrdinalIgnoreCase);
+        manager = new TaskManager(folder, history.Save);
         Text = "Quick Run";
         using var stream = typeof(MainForm).Assembly.GetManifestResourceStream("QuickRun.QuickRun.ico")!;
         Icon = new Icon(stream, 32, 32);
@@ -42,7 +46,10 @@ internal sealed partial class MainForm : Form
         Padding = new(16, 10, 16, 0);
         Font = new Font("Microsoft YaHei UI", 9.5f);
 
-        split.Panel1.Controls.Add(BuildTasks());
+        taskPage = BuildTasks();
+        historyPage = BuildHistory();
+        split.Panel1.Controls.Add(taskPage);
+        split.Panel1.Controls.Add(historyPage);
         split.Panel2.Controls.Add(viewer);
         Controls.Add(split);
         Controls.Add(status);
@@ -50,7 +57,7 @@ internal sealed partial class MainForm : Form
         menu.Items.Add("显示 Quick Run", null, (_, _) => Reveal());
         menu.Items.Add("重新加载配置", null, (_, _) => Reload());
         menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add("退出", null, async (_, _) => await ExitAsync());
+        menu.Items.Add("退出", null, async (_, _) => await ExitAsync(ConfirmExit));
         tray = new NotifyIcon { Icon = Icon, Text = Text, ContextMenuStrip = menu, Visible = true };
         tray.DoubleClick += (_, _) => Reveal();
         manager.Changed += Changed;
@@ -77,7 +84,7 @@ internal sealed partial class MainForm : Form
         var reload = Ui.Button("重新加载");
         edit.Click += (_, _) => Ui.Open(this, configuration.FilePath);
         reload.Click += (_, _) => Reload();
-        var buttons = Ui.Row(edit, reload);
+        var buttons = Ui.Row(switchPage, edit, reload);
         buttons.Dock = DockStyle.Right;
         header.Controls.Add(title);
         header.Controls.Add(buttons);
@@ -110,7 +117,8 @@ internal sealed partial class MainForm : Form
         Show();
         if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
         Activate();
-        search.Focus();
+        if (showingHistory) filter.Focus();
+        else search.Focus();
     }
 
     private void Dispatch(Action action)
@@ -142,18 +150,19 @@ internal sealed partial class MainForm : Form
         UpdateOutput();
     }
 
-    private async Task ExitAsync()
+    private bool ConfirmExit(TaskRun[] active)
+    {
+        Reveal();
+        var names = string.Join(Environment.NewLine, active.Select(r => "• " + r.Definition.Name));
+        return MessageBox.Show(this, $"退出会强制停止以下任务，发布可能只完成一部分。\n\n{names}\n\n确认停止并退出？",
+            Text, MessageBoxButtons.OKCancel, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) == DialogResult.OK;
+    }
+
+    internal async Task ExitAsync(Func<TaskRun[], bool> confirm)
     {
         if (exiting || closing) return;
         var active = manager.Active();
-        if (active.Length > 0)
-        {
-            Reveal();
-            var names = string.Join(Environment.NewLine, active.Select(r => "• " + r.Definition.Name));
-            if (MessageBox.Show(this, $"退出会强制停止以下任务，发布可能只完成一部分。\n\n{names}\n\n确认停止并退出？",
-                Text, MessageBoxButtons.OKCancel, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.OK)
-                return;
-        }
+        if (active.Length > 0 && !confirm(active)) return;
         exiting = true;
         Enabled = false;
         if ((await Task.WhenAll(active.Select(r => r.StopAsync()))).Any(done => !done))

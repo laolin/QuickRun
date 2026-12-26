@@ -42,7 +42,9 @@ internal static partial class Program
         CheckLog();
         await CheckManager();
         await CheckShells();
+        await CheckHistory();
         await CheckOwnerCrash();
+        if (args is ["--soak", var count]) await CheckStability(int.Parse(count));
         if (args is ["--vite", var folder, var cycles])
             await CheckVite(Path.GetFullPath(folder), int.Parse(cycles));
     }
@@ -113,6 +115,9 @@ internal static partial class Program
     {
         var task = new TaskDefinition("crash", "测试", Environment.CurrentDirectory,
             "ping -n 90 127.0.0.1 >nul", "once", Shell: "cmd");
+        var store = new HistoryStore(Environment.CurrentDirectory);
+        store.Save(new("owner-marker", "crash", "模拟中断", Environment.CurrentDirectory,
+            Path.Combine(Environment.CurrentDirectory, "owner.log"), DateTimeOffset.Now));
         using var first = Start(task);
         using var second = Start(task with { Id = "service", Mode = "service" });
         Console.WriteLine($"{first.Id} {second.Id}");
@@ -140,7 +145,9 @@ internal static partial class Program
             owner.Kill();
             await Task.WhenAll(owner.WaitForExitAsync(), first.WaitForExitAsync(), second.WaitForExitAsync())
                 .WaitAsync(TimeSpan.FromSeconds(8));
-            Console.WriteLine("Owner crash: both job roots exited");
+            var reopened = new HistoryStore(Root);
+            Require(reopened.Query("crash").Single().State == RunState.Interrupted, "崩溃恢复未标记中断");
+            Console.WriteLine("Owner crash: both job roots exited, stale record marked Interrupted");
         }
         finally
         {

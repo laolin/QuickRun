@@ -44,6 +44,9 @@ internal static partial class Program
                 Button("运行").PerformClick();
                 await IsReady(() => false, port, "control-ok", Task.FromResult(""));
                 await WaitUntil(() => Button("重启服务").Enabled);
+                bool asked = false;
+                await form.ExitAsync(runs => { asked = runs.Single().Definition.Id == "preview"; return false; });
+                Require(asked && form.Visible && Button("停止").Enabled, "取消退出后任务未保留");
                 Button("重启服务").PerformClick();
                 await WaitUntil(() => Button("重启服务").Enabled);
                 await IsReady(() => false, port, "control-ok", Task.FromResult(""));
@@ -69,6 +72,24 @@ internal static partial class Program
                 Require(File.ReadLines(path).Count() == 10001, "完整日志行数错误");
                 search.Clear();
                 CaptureWindow(form, screenshots, "output");
+                Button("运行历史").PerformClick();
+                var entries = All(form).OfType<ListView>().Single(x => x.Columns[0].Text == "任务");
+                await WaitUntil(() => entries.Items.Count >= 2);
+                var historySearch = All(form).OfType<TextBox>().Single(x => x.PlaceholderText == "任务名称或短名");
+                historySearch.Text = "output";
+                Button("查询").PerformClick();
+                await WaitUntil(() => entries.Items.Count == 1 && entries.Items[0].SubItems[1].Text == "output");
+                Require(log.Text.Contains("output-complete"), "历史末尾未恢复");
+                SaveConfig(config, server, high with { Command = "echo updated", Name = "新版任务" });
+                Button("重新加载").PerformClick();
+                CaptureWindow(form, screenshots, "history");
+                Button("重新运行").PerformClick();
+                await WaitUntil(() => log.Text.Contains("updated") && Button("运行").Enabled);
+                var records = new HistoryStore(Root).Query("output");
+                Require(records.Count == 2 && records[0].Name == "新版任务" && records[1].Name == "实时输出测试",
+                    "历史重跑未使用当前配置或覆盖旧记录");
+                SaveConfig(config, server, high, Once("web", "echo release-ok"), Once("api", "exit /b 2"));
+                Button("重新加载").PerformClick();
                 File.WriteAllText(config, "{");
                 Button("重新加载").PerformClick();
                 Require(list.Items.Count == 4, "配置出错后任务列表被覆盖");
