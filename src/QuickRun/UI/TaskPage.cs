@@ -42,8 +42,8 @@ internal sealed partial class MainForm
         };
         tasks.ItemActivate += (_, _) => Launch(Selected);
         start.Click += (_, _) => Launch(Selected);
-        stop.Click += async (_, _) => await StopSelected(false);
-        restart.Click += async (_, _) => await StopSelected(true);
+        stop.Click += async (_, _) => await StopTask(Current, false);
+        restart.Click += async (_, _) => await StopTask(Current, true);
         return panel;
     }
 
@@ -61,7 +61,7 @@ internal sealed partial class MainForm
         ListViewItem? preferred = null;
         foreach (var group in definitions.Where(t => t.Id.Contains(query, StringComparison.OrdinalIgnoreCase)
                      || t.Name.Contains(query, StringComparison.OrdinalIgnoreCase))
-                     .GroupBy(t => string.IsNullOrWhiteSpace(t.Group) ? "未分组" : t.Group))
+                     .GroupBy(GroupName))
         {
             var section = new ListViewGroup(group.Key);
             tasks.Groups.Add(section);
@@ -110,7 +110,7 @@ internal sealed partial class MainForm
         bool configured = selected != null && configuration.Find(selected.Id) != null;
         var run = Current;
         start.Enabled = configured && (run == null || run.Completion.IsCompleted);
-        stop.Enabled = run != null && run.Info.Active && run.Info.State != RunState.Stopping;
+        stop.Enabled = CanStop(run);
         restart.Enabled = configured && stop.Enabled && run!.Definition.IsService && selected!.IsService;
     }
 
@@ -123,9 +123,14 @@ internal sealed partial class MainForm
         RefreshRows();
     }
 
-    private async Task StopSelected(bool startAgain)
+    private static string GroupName(TaskDefinition task) =>
+        string.IsNullOrWhiteSpace(task.Group) ? "未分组" : task.Group;
+
+    private static bool CanStop(TaskRun? run) => run?.Info is { Active: true, State: not RunState.Stopping };
+
+    private async Task StopTask(TaskRun? run, bool startAgain)
     {
-        if (Current is not { } run || run.Completion.IsCompleted) return;
+        if (run == null || !CanStop(run) || exiting || closing) return;
         if (!run.Definition.IsService && MessageBox.Show(this, $"强制停止“{run.Definition.Name}”可能中断发布，确定继续？",
             Text, MessageBoxButtons.OKCancel, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.OK)
             return;

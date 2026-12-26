@@ -77,6 +77,23 @@ internal static partial class Program
                 Require(list.Items.Count == 4 && list.SelectedItems.Count == 1, "未默认选中任务");
                 CaptureWindow(form, screenshots, "tasks");
                 form.Close();
+                var menu = (ContextMenuStrip)typeof(MainForm).GetField("menu",
+                    BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(form)!;
+                ToolStripMenuItem TrayItem(string name)
+                {
+                    var opening = new System.ComponentModel.CancelEventArgs(menu.Items.Count == 0);
+                    typeof(ContextMenuStrip).GetMethod("OnOpening", BindingFlags.Instance | BindingFlags.NonPublic)!
+                        .Invoke(menu, [opening]);
+                    Require(!opening.Cancel, "托盘菜单未打开");
+                    return menu.Items.OfType<ToolStripMenuItem>().Single(item => item.Text == name);
+                }
+                var web = TrayItem("发布 web");
+                Require(!web.HasDropDownItems && menu.Items.OfType<ToolStripLabel>()
+                    .Select(x => x.Text).SequenceEqual(["前端开发", "示例项目"]), "托盘分组或一次性菜单错误");
+                var history = new HistoryStore(Root);
+                web.PerformClick();
+                await WaitUntil(() => history.Query("web").Any(r => r.ExitCode == 0));
+                Require(!form.Visible, "托盘运行时弹出主窗口");
                 using (var idle = Process.GetCurrentProcess())
                 {
                     await Task.Delay(1000);
@@ -101,6 +118,18 @@ internal static partial class Program
                 await WaitUntil(() => Button("重启服务").Enabled);
                 await IsReady(() => false, port, "control-ok", Task.FromResult(""));
                 search.Text = "输出测试";
+                var service = TrayItem("预览服务");
+                Require(service.DropDownItems.Cast<ToolStripItem>().Select(x => x.Text)
+                    .SequenceEqual(["停止", "重启"]), "常驻任务菜单错误");
+                service.DropDownItems[0].PerformClick();
+                await WaitUntil(() => TrayItem("预览服务").DropDownItems[0].Text == "启动");
+                CheckPort(port);
+                TrayItem("预览服务").DropDownItems[0].PerformClick();
+                await IsReady(() => false, port, "control-ok", Task.FromResult(""));
+                int completed = history.Query("preview").Count;
+                TrayItem("预览服务").DropDownItems[1].PerformClick();
+                await WaitUntil(() => history.Query("preview").Count == completed + 1);
+                await IsReady(() => false, port, "control-ok", Task.FromResult(""));
                 Button("运行").PerformClick();
                 await WaitUntil(() => log.Text.Contains("中文"));
                 var follow = All(form).OfType<CheckBox>().Single(x => x.Text == "跟随输出");
@@ -139,6 +168,8 @@ internal static partial class Program
                 Require(log.Text.Contains("output-complete"), "历史末尾未恢复");
                 SaveConfig(config, server, high with { Command = "echo updated", Name = "新版任务" });
                 Button("重新加载").PerformClick();
+                Require(!TrayItem("新版任务").HasDropDownItems && menu.Items.OfType<ToolStripLabel>().Count() == 1,
+                    "托盘菜单未跟随配置重载");
                 CaptureWindow(form, screenshots, "history");
                 Button("重新运行").PerformClick();
                 await WaitUntil(() => log.Text.Contains("updated") && Button("运行").Enabled);

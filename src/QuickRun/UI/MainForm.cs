@@ -54,10 +54,11 @@ internal sealed partial class MainForm : Form
         Controls.Add(split);
         Controls.Add(status);
         Controls.Add(BuildHeader());
-        menu.Items.Add("显示 Quick Run", null, (_, _) => Reveal());
-        menu.Items.Add("重新加载配置", null, (_, _) => Reload());
-        menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add("退出", null, async (_, _) => await ExitAsync(ConfirmExit));
+        menu.Opening += (_, e) =>
+        {
+            e.Cancel = exiting || closing;
+            if (!e.Cancel) RebuildTrayMenu();
+        };
         tray = new NotifyIcon { Icon = Icon, Text = Text, ContextMenuStrip = menu, Visible = true };
         tray.DoubleClick += (_, _) => Reveal();
         manager.Changed += Changed;
